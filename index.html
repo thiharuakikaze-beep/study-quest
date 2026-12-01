@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171a2b">
+  <meta name="description" content="勉強するたびに自分の学力ステータスが育つ、オフライン対応の学習RPG。">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>STUDY QUEST</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">✦</span><div><strong>STUDY QUEST</strong><small>YOUR KNOWLEDGE, YOUR ADVENTURE</small></div></div>
+      <button id="installBtn" class="install-btn" hidden>＋ ホーム画面に追加</button>
+    </header>
+
+    <main>
+      <section class="hero panel">
+        <div class="hero-copy">
+          <p class="eyebrow">PLAYER PROFILE</p>
+          <h1>学びの冒険者</h1>
+          <p class="muted">今日の一歩が、明日のステータスになる。</p>
+          <div class="level-row"><span class="level-badge">LV <b id="level">1</b></span><span id="rankName">知識の旅人</span></div>
+          <div class="xp-line"><div class="xp-track"><div id="xpFill" class="xp-fill"></div></div><span id="xpLabel">0 / 100 XP</span></div>
+        </div>
+        <div class="hero-orb" aria-hidden="true"><span>✧</span><i>✦</i><b>✧</b></div>
+      </section>
+
+      <section class="section-head"><div><p class="eyebrow">YOUR PARAMETERS</p><h2>学力ステータス</h2></div><span class="tiny-note">勉強記録で成長！</span></section>
+      <section id="statsGrid" class="stats-grid"></section>
+
+      <section class="two-col">
+        <section class="panel log-panel">
+          <p class="eyebrow">NEW ADVENTURE</p><h2>勉強を記録する</h2>
+          <form id="studyForm">
+            <label>科目<select id="subject" required></select></label>
+            <label>勉強したこと<input id="task" maxlength="70" placeholder="例：二次関数の問題演習" required></label>
+            <div class="form-row">
+              <label>時間（分）<input id="minutes" type="number" min="1" max="1440" value="30" required></label>
+              <label>手応え<select id="understanding"><option value="1">取り組んだ</option><option value="2">少し分かった</option><option value="3">説明できそう！</option></select></label>
+            </div>
+            <label class="check-label"><input id="review" type="checkbox"> 前に間違えた問題・内容を復習した</label>
+            <button class="primary-btn" type="submit">✦ 記録して経験値を獲得</button>
+          </form>
+          <p class="form-hint">短時間でも大丈夫。休んだ日もステータスは下がらないよ。</p>
+        </section>
+
+        <section class="panel quest-panel">
+          <p class="eyebrow">DAILY QUEST</p><h2>今日のクエスト</h2>
+          <div id="dailyQuest" class="quest-list"></div>
+          <p class="form-hint">クエストは勉強記録に応じて自動達成されるよ。</p>
+          <div class="total-card"><span>今日の勉強時間</span><strong id="todayMinutes">0<span> 分</span></strong></div>
+        </section>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="section-head inline-head"><div><p class="eyebrow">RECENT LOG</p><h2>冒険の記録</h2></div><button id="exportBtn" class="ghost-btn">データを書き出す</button></div>
+        <div id="historyList" class="history-list"><p class="empty">まだ記録がないよ。最初の冒険に出発しよう！</p></div>
+      </section>
+      <section class="footer-note">データはこの端末のブラウザ内に保存されます。ブラウザのデータ削除や端末変更に備えて、ときどきバックアップを書き出してね。</section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
