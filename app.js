@@ -37,7 +37,7 @@ let draftSchedule = null;
 
 function freshState(){
   const stats={};SUBJECTS.forEach(s=>stats[s.id]={base:s.initial,xp:0,measured:s.measured});
-  return {stats,logs:[],createdAt:new Date().toISOString(),tasks:[],levelBoostUntil:null,weeklyReportSeen:"",weeklyReportDismissed:"",weeklyBoostOffset:0};
+  return {stats,logs:[],createdAt:new Date().toISOString(),tasks:[],reviews:[],notificationTime:"19:00",notifiedReviewKeys:[],levelBoostUntil:null,weeklyReportSeen:"",weeklyReportDismissed:"",weeklyBoostOffset:0};
 }
 function loadState(){
   let saved=null;
@@ -45,6 +45,9 @@ function loadState(){
   if(saved&&saved.stats&&Array.isArray(saved.logs)){
     const defaults=freshState();
     saved.tasks=Array.isArray(saved.tasks)?saved.tasks:[];
+    saved.reviews=Array.isArray(saved.reviews)?saved.reviews:[];
+    saved.notificationTime=saved.notificationTime||"19:00";
+    saved.notifiedReviewKeys=Array.isArray(saved.notifiedReviewKeys)?saved.notifiedReviewKeys:[];
     saved.levelBoostUntil=saved.levelBoostUntil||null;
     saved.weeklyReportSeen=saved.weeklyReportSeen||"";
     saved.weeklyReportDismissed=saved.weeklyReportDismissed||"";
@@ -99,7 +102,7 @@ function render(){
   }).join("");
   const select=$("subject");if(!select.dataset.ready){select.innerHTML=SUBJECTS.map(s=>`<option value="${s.id}">${s.icon} ${s.id}</option>`).join("");select.dataset.ready="1";}
   const taskSubject=$("taskSubject");if(!taskSubject.dataset.ready){taskSubject.innerHTML=SUBJECTS.map(s=>`<option value="${s.id}">${s.icon} ${s.id}</option>`).join("");taskSubject.dataset.ready="1";}
-  renderQuests();renderHistory();renderCollection();renderWeeklyReport();renderTasks();renderCalendar();
+  renderQuests();renderHistory();renderCollection();renderWeeklyReport();renderTasks();renderCalendar();renderReviews();
 }
 function renderQuests(){
   const todayLogs=state.logs.filter(l=>l.date===today()),minutes=todayLogs.reduce((a,l)=>a+(Number(l.minutes)||0),0);
@@ -139,6 +142,44 @@ function notifyNewRewards(oldLevel,newLevel){
   const got=REWARDS.filter(r=>r.level>oldLevel&&r.level<=newLevel);
   if(got.length)toast(`🎁 コレクション解放！ ${got.map(r=>r.icon+r.name).join("・")}`);
 }
+
+function dueReviewItems(){
+  return (state.reviews||[]).filter(r=>r.status!=="done"&&(r.dueDates||[])[r.intervalIndex||0]<=today())
+    .map(r=>({review:r,index:r.intervalIndex||0,due:r.dueDates[r.intervalIndex||0]}))
+    .sort((a,b)=>a.due.localeCompare(b.due));
+}
+function renderReviews(){
+  const items=dueReviewItems(),perm=("Notification" in window)?Notification.permission:"unsupported";
+  $("reminderStatus").textContent=perm==="granted"?"端末通知：許可済み。アプリ起動中または再表示時に通知を確認するよ。":perm==="denied"?"端末通知はブロック中。アプリ内表示は使えるよ。":perm==="unsupported"?"このブラウザは通知非対応。アプリ内表示を使ってね。":"端末通知は未許可。ボタンから許可できるよ。";
+  $("notificationTime").value=state.notificationTime||"19:00";
+  $("reviewList").innerHTML=items.length?items.map(({review:r,index,due})=>`<article class="review-card ${due<today()?"review-late":""}"><div><h3>${esc(r.subject)} · ${esc(r.task)}</h3><p><span class="review-badge">${index+1}回目</span>${due} · ${due<today()?"期限を過ぎています":"今日が復習日"}</p></div><div class="review-actions"><button class="ghost-btn" data-review="done" data-id="${r.id}">復習した！</button><button class="ghost-btn" data-review="later" data-id="${r.id}">明日に延期</button></div></article>`).join(""):'<p class="empty">今日の復習はありません。知識が育つのを待っているよ！</p>';
+  $("reviewList").querySelectorAll("button").forEach(btn=>btn.onclick=()=>{
+    const r=state.reviews.find(x=>x.id===btn.dataset.id);if(!r)return;
+    const i=r.intervalIndex||0;
+    if(btn.dataset.review==="done"){r.completed.push(today());r.intervalIndex++;if(r.intervalIndex>=r.dueDates.length)r.status="done";toast(r.status==="done"?"復習サイクル完了！":"復習完了！次の復習予定をセットしたよ！");}
+    else{r.dueDates[i]=dateKey(addDays(new Date(),1));toast("明日に復習を延期したよ。");}
+    save();render();
+  });
+}
+async function askNotificationPermission(){
+  if(!("Notification" in window)){toast("このブラウザは端末通知に対応していないよ。アプリ内表示を使ってね。");return;}
+  try{const p=await Notification.requestPermission();toast(p==="granted"?"端末通知が許可されたよ！":"通知は許可されなかったよ。アプリ内表示は使えるよ。");renderReviews();checkReviewNotification();}
+  catch(e){toast("通知を設定できなかったよ。ブラウザ設定を確認してね。");}
+}
+function checkReviewNotification(){
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  const [h,m]=(state.notificationTime||"19:00").split(":").map(Number),now=new Date(),target=new Date();
+  target.setHours(h||19,m||0,0,0);if(now<target)return;
+  const due=dueReviewItems(),key=`${today()}:${state.notificationTime||"19:00"}`;
+  if(!due.length||(state.notifiedReviewKeys||[]).includes(key))return;
+  state.notifiedReviewKeys.push(key);state.notifiedReviewKeys=state.notifiedReviewKeys.slice(-30);save();
+  const title="STUDY QUEST：今日の復習",body=due.length===1?`${due[0].review.subject} · ${due[0].review.task}`:`今日の復習が${due.length}件あるよ。`;
+  if(navigator.serviceWorker){navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{body,icon:"./icon.svg",tag:"study-quest-reviews"})).catch(()=>new Notification(title,{body}));}
+  else new Notification(title,{body});
+}
+$("enableNotifications").addEventListener("click",askNotificationPermission);
+$("saveNotificationTime").addEventListener("click",()=>{state.notificationTime=$("notificationTime").value||"19:00";state.notifiedReviewKeys=[];save();checkReviewNotification();toast(`通知時刻を${state.notificationTime}に設定したよ。`);});
+
 $("studyForm").addEventListener("submit",e=>{
   e.preventDefault();
   const subject=$("subject").value,task=$("task").value.trim(),minutes=Math.max(1,Math.min(1440,Number($("minutes").value)||1));
@@ -146,7 +187,9 @@ $("studyForm").addEventListener("submit",e=>{
   const oldXP=totalXP(),oldLevel=levelFromXP(oldXP),bonus=multiplierFor(subject);
   const baseXP=Math.round(minutes*1.25)+(understanding===2?5:understanding===3?12:0)+(review?15:0);
   const xp=Math.round(baseXP*bonus.mult);
-  state.logs.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),date:today(),subject,task,minutes,understanding,review,xp,baseXP,multiplier:bonus.mult});
+  const logId=crypto.randomUUID?crypto.randomUUID():String(Date.now());
+  state.logs.push({id:logId,date:today(),subject,task,minutes,understanding,review,xp,baseXP,multiplier:bonus.mult});
+  state.reviews.push({id:logId,subject,task,sourceDate:today(),intervalIndex:0,dueDates:[1,3,7,14,30].map(n=>dateKey(addDays(new Date(),n))),completed:[],status:"active"});
   if(!state.stats[subject])state.stats[subject]={base:0,xp:0,measured:false};
   state.stats[subject].xp=(state.stats[subject].xp||0)+xp;
   const newLevel=levelFromXP(oldXP+xp);
@@ -274,4 +317,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
   window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 }
 render();
+checkReviewNotification();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){renderReviews();checkReviewNotification();}});
+window.addEventListener("focus",()=>{renderReviews();checkReviewNotification();});
 })();
